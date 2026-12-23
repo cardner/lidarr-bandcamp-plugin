@@ -76,6 +76,7 @@ Local helpers: `./scripts/build-plugin.sh`, `./scripts/run-lidarr-local.sh`, `do
 
 - Paste **Identity Cookie**
 - Enable **RSS** (pseudo-feed of recent purchases)
+  - A purchase whose tracks are all on disk already is turned down with “Already in your library”, even while Lidarr is rescanning. Searches are not affected.
 - **Test**, then **Save**
 
 ### 2. Download client
