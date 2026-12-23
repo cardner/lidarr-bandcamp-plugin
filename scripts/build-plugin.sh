@@ -3,7 +3,10 @@
 #
 # Usage:
 #   ./scripts/build-plugin.sh                  # stage flat files → artifacts/plugin/
-#   ./scripts/build-plugin.sh --zip            # also write Lidarr.Plugin.Bandcamp.net8.0.zip
+#   ./scripts/build-plugin.sh --zip            # also write Lidarr.Plugin.Bandcamp.<framework>.zip
+#   PluginFramework=net10.0 ./scripts/build-plugin.sh   # for Lidarr 4 (default net8.0, Lidarr 3)
+#
+# ext/Lidarr must match the framework. Delete it when switching; it is cloned again.
 #   ./scripts/build-plugin.sh --zip --version 0.2.1
 #
 # Zip MUST contain files at the ARCHIVE ROOT (not nested src/... paths):
@@ -16,6 +19,13 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+export PluginFramework="${PluginFramework:-net8.0}"
+case "$PluginFramework" in
+  net8.0) LIDARR_REF=plugins ;;
+  net10.0) LIDARR_REF=v4.0.0.5292 ;;
+  *) echo "PluginFramework must be net8.0 or net10.0" >&2; exit 1 ;;
+esac
 
 MAKE_ZIP=0
 PLUGIN_VERSION=""
@@ -30,7 +40,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      sed -n '2,16p' "$0"
+      sed -n '2,19p' "$0"
       exit 0
       ;;
     *)
@@ -41,8 +51,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ! -f ext/Lidarr/src/NzbDrone.Core/Lidarr.Core.csproj ]]; then
-  echo "Cloning Lidarr plugins branch into ext/Lidarr ..."
-  git clone --depth 1 --branch plugins https://github.com/Lidarr/Lidarr.git ext/Lidarr
+  echo "Cloning Lidarr $LIDARR_REF into ext/Lidarr ..."
+  git clone --depth 1 --branch "$LIDARR_REF" https://github.com/Lidarr/Lidarr.git ext/Lidarr
   sed -i -e 's/<AssemblyVersion>10\.0\.0\.\*/<AssemblyVersion>2.0.0.0/' ext/Lidarr/src/Directory.Build.props
 fi
 
@@ -57,7 +67,7 @@ fi
 
 dotnet build "${BUILD_ARGS[@]}"
 
-OUT="src/Lidarr.Plugin.Bandcamp/bin/Release/net8.0"
+OUT="src/Lidarr.Plugin.Bandcamp/bin/Release/$PluginFramework"
 DLL="$OUT/Lidarr.Plugin.Bandcamp.dll"
 DEPS="$OUT/Lidarr.Plugin.Bandcamp.deps.json"
 PDB="$OUT/Lidarr.Plugin.Bandcamp.pdb"
@@ -75,10 +85,10 @@ echo "Staged $STAGE:"
 ls -la "$STAGE"
 
 if [[ "$MAKE_ZIP" -eq 1 ]]; then
-  ZIP="artifacts/Lidarr.Plugin.Bandcamp.net8.0.zip"
+  ZIP="artifacts/Lidarr.Plugin.Bandcamp.$PluginFramework.zip"
   rm -f "$ZIP"
   # -j is wrong if we ever add runtimes/; use cd so entries are flat at zip root
-  (cd "$STAGE" && zip -9 -r "../Lidarr.Plugin.Bandcamp.net8.0.zip" .)
+  (cd "$STAGE" && zip -9 -r "../Lidarr.Plugin.Bandcamp.$PluginFramework.zip" .)
   echo "Wrote $ZIP ($(wc -c < "$ZIP") bytes)"
   echo "Zip contents (must be flat — no src/ prefix):"
   unzip -l "$ZIP"

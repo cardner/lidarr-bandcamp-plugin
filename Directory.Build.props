@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- net8.0 for Lidarr 3, net10.0 for Lidarr 4. ext/Lidarr must hold the matching source. -->
+    <PluginFramework Condition="'$(PluginFramework)' == ''">net8.0</PluginFramework>
+  </PropertyGroup>
+</Project>

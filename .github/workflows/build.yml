@@ -1,7 +1,8 @@
 name: Build and Release Plugin
 
-# Builds Lidarr.Plugin.Bandcamp and publishes Lidarr.Plugin.Bandcamp.net8.0.zip
-# as a GitHub *Release* asset for System → Plugins.
+# Builds Lidarr.Plugin.Bandcamp for Lidarr 3 (net8.0) and Lidarr 4 (net10.0) and
+# publishes one zip for each as GitHub *Release* assets for System → Plugins.
+# Nothing is published unless both build and pass their tests.
 #
 # IMPORTANT:
 # - Lidarr installs from GitHub **Releases**, not from Actions artifact downloads.
@@ -38,13 +39,25 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   PLUGIN_NAME: Lidarr.Plugin.Bandcamp
-  DOTNET_VERSION: '8.0.x'
   # Pin Lidarr AssemblyVersion major away from 10.x so PluginLoadContext binding works.
   LIDARR_ASSEMBLY_VERSION: 2.0.0.0
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - framework: net8.0
+            lidarr: plugins
+          - framework: net10.0
+            lidarr: v4.0.0.5292
+    env:
+      PluginFramework: ${{ matrix.framework }}
+    outputs:
+      publish: ${{ steps.ver.outputs.publish }}
+      tag: ${{ steps.ver.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -54,11 +67,13 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Clone Lidarr source
         run: |
-          git clone --depth 1 --branch plugins https://github.com/Lidarr/Lidarr.git ext/Lidarr
+          git clone --depth 1 --branch ${{ matrix.lidarr }} https://github.com/Lidarr/Lidarr.git ext/Lidarr
 
       - name: Pin Lidarr assembly versions
         run: |
@@ -114,9 +129,9 @@ jobs:
           set -euo pipefail
           # Lidarr extracts Release zip into plugins/<owner>/<repo>/ and only loads
           # Lidarr.Plugin.*.dll from that folder root (non-recursive).
-          OUT="src/Lidarr.Plugin.Bandcamp/bin/Release/net8.0"
+          OUT="src/Lidarr.Plugin.Bandcamp/bin/Release/${PluginFramework}"
           STAGE="${{ github.workspace }}/artifacts/plugin"
-          ZIP="${{ github.workspace }}/${{ env.PLUGIN_NAME }}.net8.0.zip"
+          ZIP="${{ github.workspace }}/${{ env.PLUGIN_NAME }}.${PluginFramework}.zip"
           rm -rf "$STAGE"
           mkdir -p "$STAGE"
           for f in "${{ env.PLUGIN_NAME }}.dll" "${{ env.PLUGIN_NAME }}.deps.json" "${{ env.PLUGIN_NAME }}.pdb"; do
@@ -140,7 +155,7 @@ jobs:
       - name: Upload CI artifact (flat plugin files)
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.PLUGIN_NAME }}-files
+          name: ${{ env.PLUGIN_NAME }}-${{ matrix.framework }}-files
           path: |
             artifacts/plugin/${{ env.PLUGIN_NAME }}.dll
             artifacts/plugin/${{ env.PLUGIN_NAME }}.deps.json
@@ -153,27 +168,52 @@ jobs:
             echo "## Lidarr Bandcamp plugin package"
             echo ""
             echo "- Version: \`${{ steps.ver.outputs.version }}\`"
-            echo "- Flat Release zip (for Lidarr GitHub install): \`${{ env.PLUGIN_NAME }}.net8.0.zip\`"
-            echo "- CI artifact \`${{ env.PLUGIN_NAME }}-files\`: dll + deps.json + pdb (NOT a zip-of-zip)"
+            echo "- Flat Release zip (for Lidarr GitHub install): \`${{ env.PLUGIN_NAME }}.${{ matrix.framework }}.zip\`"
+            echo "- CI artifact \`${{ env.PLUGIN_NAME }}-${{ matrix.framework }}-files\`: dll + deps.json + pdb (NOT a zip-of-zip)"
             echo ""
             echo "### Lidarr install"
             echo "Use the **GitHub Release** asset after a \`v*\` tag (or workflow_dispatch with version)."
             echo "Do **not** feed an Actions/Origin CI download zip to Lidarr as the plugin package."
             echo ""
             echo '```'
-            unzip -l "${{ env.PLUGIN_NAME }}.net8.0.zip"
+            unzip -l "${{ env.PLUGIN_NAME }}.${{ matrix.framework }}.zip"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish GitHub Release (flat net8.0.zip)
+      # Hands the finished zip to the publish job. Not for users: see the note above.
+      - name: Pass zip to the publish job
         if: steps.ver.outputs.publish == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-zip-${{ matrix.framework }}
+          path: ${{ env.PLUGIN_NAME }}.${{ matrix.framework }}.zip
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.publish == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Collect zips
+        uses: actions/download-artifact@v7
+        with:
+          pattern: release-zip-*
+          merge-multiple: true
+
+      - name: Publish GitHub Release (flat zips)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.ver.outputs.tag }}
-          ZIP: ${{ env.PLUGIN_NAME }}.net8.0.zip
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
-          test -f "$ZIP"
+          ZIPS=("${PLUGIN_NAME}.net8.0.zip" "${PLUGIN_NAME}.net10.0.zip")
+          for z in "${ZIPS[@]}"; do test -f "$z"; done
           test -n "$TAG"
 
           # workflow_dispatch may need to create the tag on this repo
@@ -190,7 +230,7 @@ jobs:
           {
             echo "## ${TAG}"
             echo ""
-            echo "Flat Lidarr plugin package (\`${ZIP}\`):"
+            echo "Lidarr picks the right package: \`net8.0\` for Lidarr 3, \`net10.0\` for Lidarr 4. Each holds:"
             echo "- \`${{ env.PLUGIN_NAME }}.dll\`"
             echo "- \`${{ env.PLUGIN_NAME }}.deps.json\`"
             echo "- \`${{ env.PLUGIN_NAME }}.pdb\`"
@@ -200,11 +240,11 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release ${TAG}…"
-            gh release upload "$TAG" "$ZIP" --clobber
+            gh release upload "$TAG" "${ZIPS[@]}" --clobber
             gh release edit "$TAG" --notes-file "$NOTES" || true
           else
             echo "Creating release ${TAG}…"
-            gh release create "$TAG" "$ZIP" \
+            gh release create "$TAG" "${ZIPS[@]}" \
               --title "$TAG" \
               --notes-file "$NOTES" \
               --latest
@@ -212,7 +252,8 @@ jobs:
 
           echo "Release assets:"
           gh release view "$TAG" --json assets --jq '.assets[].name'
-          # Must include the exact Lidarr filter suffix
-          gh release view "$TAG" --json assets --jq '.assets[].name' \
-            | grep -F 'net8.0.zip' \
-            || { echo "ERROR: Release missing *net8.0.zip asset"; exit 1; }
+          # Must include the exact Lidarr filter suffixes
+          for z in "${ZIPS[@]}"; do
+            gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$z" \
+              || { echo "ERROR: Release missing $z"; exit 1; }
+          done
