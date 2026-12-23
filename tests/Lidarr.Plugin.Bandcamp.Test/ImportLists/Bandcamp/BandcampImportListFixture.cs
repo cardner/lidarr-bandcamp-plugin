@@ -219,7 +219,7 @@ namespace Lidarr.Plugin.Bandcamp.Test.ImportLists.Bandcamp
             var items = _subject.Fetch();
 
             Assert.Empty(items);
-            _status.Verify(s => s.RecordFailure(9), Times.Once);
+            _status.Verify(s => s.RecordFailure(9, default), Times.Once);
         }
 
         private void SetupCollectionAuthAndItems()

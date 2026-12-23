@@ -420,8 +420,14 @@ namespace NzbDrone.Core.Download.Clients.Bandcamp
             tag.MusicBrainzArtistId = context.ArtistMusicBrainzId ?? tag.MusicBrainzArtistId;
             tag.MusicBrainzReleaseArtistId = context.PreferredRelease?.ReleaseArtistMusicBrainzId ?? context.ArtistMusicBrainzId ?? tag.MusicBrainzReleaseArtistId;
             tag.MusicBrainzReleaseGroupId = context.AlbumMusicBrainzId ?? tag.MusicBrainzReleaseGroupId;
+#if NET10_0_OR_GREATER
+            // Lidarr 4 renamed these: TrackId now holds the release track, not the recording.
+            tag.MusicBrainzRecordingId = trackContext?.RecordingMusicBrainzId ?? tag.MusicBrainzRecordingId;
+            tag.MusicBrainzTrackId = trackContext?.ReleaseTrackMusicBrainzId ?? tag.MusicBrainzTrackId;
+#else
             tag.MusicBrainzTrackId = trackContext?.RecordingMusicBrainzId ?? tag.MusicBrainzTrackId;
             tag.MusicBrainzReleaseTrackId = trackContext?.ReleaseTrackMusicBrainzId ?? tag.MusicBrainzReleaseTrackId;
+#endif
             tag.MusicBrainzAlbumComment = context.AlbumDisambiguation ?? tag.MusicBrainzAlbumComment;
             tag.Write(path);
         }

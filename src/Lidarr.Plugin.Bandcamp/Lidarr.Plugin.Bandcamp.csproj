@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$(PluginFramework)</TargetFramework>
     <RootNamespace>NzbDrone.Core</RootNamespace>
     <AssemblyName>Lidarr.Plugin.Bandcamp</AssemblyName>
     <Nullable>enable</Nullable>

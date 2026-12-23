@@ -30,20 +30,21 @@ Sync steps: [docs/github-mirror.md](docs/github-mirror.md)
 2. Paste: `https://github.com/cardner/lidarr-bandcamp-plugin`
 3. **Install**, then restart Lidarr when prompted
 
-> Needs a GitHub **Release** asset named `Lidarr.Plugin.Bandcamp.net8.0.zip` (flat dll + deps.json).  
+> Needs GitHub **Release** assets named `Lidarr.Plugin.Bandcamp.net8.0.zip` (Lidarr 3) and `Lidarr.Plugin.Bandcamp.net10.0.zip` (Lidarr 4), each a flat dll + deps.json. Lidarr picks the one it needs.  
 > Push a `v*` tag to the GitHub mirror (or run the workflow with a version) — CI artifact downloads are **not** the Release zip (they wrap files in an outer zip). See [docs/github-mirror.md](docs/github-mirror.md).
 
 ### From a local build
 
 ```bash
-# .NET 8+ SDK required
+# Lidarr 3 (.NET 8+ SDK). For Lidarr 4, use the .NET 10 SDK, clone
+# `--branch v4.0.0.5292` instead, and `export PluginFramework=net10.0`.
 git clone --depth 1 --branch plugins https://github.com/Lidarr/Lidarr.git ext/Lidarr
 # Pin assembly major (see CONTRIBUTING / CI) then:
 dotnet restore Lidarr.Plugin.Bandcamp.slnx -p:TreatWarningsAsErrors=false
 dotnet build Lidarr.Plugin.Bandcamp.slnx -c Release -p:TreatWarningsAsErrors=false
 ```
 
-Copy `src/Lidarr.Plugin.Bandcamp/bin/Release/net8.0/Lidarr.Plugin.Bandcamp.dll` into Lidarr’s plugins folder (or install via a GitHub release zip containing that DLL), then restart Lidarr.
+Copy `src/Lidarr.Plugin.Bandcamp/bin/Release/<framework>/Lidarr.Plugin.Bandcamp.dll` into Lidarr’s plugins folder (or install via a GitHub release zip containing that DLL), then restart Lidarr.
 
 ## Auth (Identity Cookie)
 

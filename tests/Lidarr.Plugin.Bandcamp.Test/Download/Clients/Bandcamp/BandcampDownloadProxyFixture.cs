@@ -146,8 +146,13 @@ namespace Lidarr.Plugin.Bandcamp.Test.Download.Clients.Bandcamp
             Assert.Equal("artist-mbid", tag.MusicBrainzArtistId);
             Assert.Equal("artist-mbid", tag.MusicBrainzReleaseArtistId);
             Assert.Equal("release-group-mbid", tag.MusicBrainzReleaseGroupId);
+#if NET10_0_OR_GREATER
+            Assert.Equal("recording-mbid", tag.MusicBrainzRecordingId);
+            Assert.Equal("release-track-mbid", tag.MusicBrainzTrackId);
+#else
             Assert.Equal("recording-mbid", tag.MusicBrainzTrackId);
             Assert.Equal("release-track-mbid", tag.MusicBrainzReleaseTrackId);
+#endif
             Assert.Equal("Deluxe", tag.MusicBrainzAlbumComment);
         }
 
